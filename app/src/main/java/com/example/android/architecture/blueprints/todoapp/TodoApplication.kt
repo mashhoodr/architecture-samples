@@ -17,9 +17,14 @@
 package com.example.android.architecture.blueprints.todoapp
 
 import android.app.Application
+import com.example.android.architecture.blueprints.todoapp.data.AdManager
+import com.example.android.architecture.blueprints.todoapp.di.ApplicationScope
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import timber.log.Timber.DebugTree
+import javax.inject.Inject
 
 /**
  * Application that sets up Timber in the DEBUG BuildConfig.
@@ -28,8 +33,19 @@ import timber.log.Timber.DebugTree
 @HiltAndroidApp
 class TodoApplication : Application() {
 
+    @Inject
+    lateinit var adManager: AdManager
+
+    @Inject
+    @ApplicationScope
+    lateinit var applicationScope: CoroutineScope
+
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.DEBUG) Timber.plant(DebugTree())
+
+        applicationScope.launch {
+            adManager.initialize()
+        }
     }
 }

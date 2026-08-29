@@ -21,12 +21,16 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -41,18 +45,25 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.android.architecture.blueprints.todoapp.R
@@ -63,6 +74,15 @@ import com.example.android.architecture.blueprints.todoapp.tasks.TasksFilterType
 import com.example.android.architecture.blueprints.todoapp.tasks.TasksFilterType.COMPLETED_TASKS
 import com.example.android.architecture.blueprints.todoapp.util.LoadingContent
 import com.example.android.architecture.blueprints.todoapp.util.TasksTopAppBar
+import com.google.android.libraries.ads.mobile.sdk.banner.AdSize
+import com.google.android.libraries.ads.mobile.sdk.banner.BannerAd
+import com.google.android.libraries.ads.mobile.sdk.banner.BannerAdRequest
+import com.google.android.libraries.ads.mobile.sdk.common.AdLoadResult
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 
 @Composable
 fun TasksScreen(
@@ -108,6 +128,15 @@ fun TasksScreen(
             modifier = Modifier.padding(paddingValues)
         )
 
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            TasksBannerAd()
+        }
+
         // Check for user messages to display on the screen
         uiState.userMessage?.let { message ->
             val snackbarText = stringResource(message)
@@ -126,6 +155,72 @@ fun TasksScreen(
             }
         }
     }
+}
+
+@Composable
+private fun TasksBannerAd(
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    var bannerAdState by remember { mutableStateOf<BannerAd?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    val isPreviewMode = LocalInspectionMode.current
+
+    LaunchedEffect(context) {
+        if (!isPreviewMode && activity != null) {
+            bannerAdState?.destroy()
+            coroutineScope.launch {
+                // Request a large anchored adaptive banner with a width of 320.
+                val adSize = AdSize.getLargeAnchoredAdaptiveBannerAdSize(context, 320)
+                val adRequest = BannerAdRequest.Builder(
+                    "ca-app-pub-3940256099942544/9214589741", // Test Ad Unit ID
+                    adSize
+                ).build()
+
+                when (val result = BannerAd.load(adRequest)) {
+                    is AdLoadResult.Success -> {
+                        Timber.d("Banner ad loaded successfully.")
+                        bannerAdState = result.ad
+                    }
+                    is AdLoadResult.Failure -> {
+                        Timber.w("Banner ad failed to load: ${result.error}")
+                    }
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            bannerAdState?.destroy()
+        }
+    }
+
+    bannerAdState?.let { bannerAd ->
+        if (activity != null) {
+            Box(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                AndroidView(
+                    modifier = Modifier.wrapContentSize(),
+                    factory = { bannerAd.getView(activity) }
+                )
+            }
+        }
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var context = this
+    while (context is ContextWrapper) {
+        if (context is Activity) return context
+        context = context.baseContext
+    }
+    return null
 }
 
 @Composable
